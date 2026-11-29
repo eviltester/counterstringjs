@@ -21,17 +21,6 @@ git push origin v0.4.4
 
 For a local build, run `npm ci` and `npm run build`. The ZIP is written to `releases/`.
 
-### Chrome Web Store updates
-
-Use **Publish to Chrome Web Store** in GitHub Actions to submit the ZIP from an existing GitHub Release to the CounterString store listing. Set up the `chrome-web-store` environment once under **Settings → Environments**, then add a **Required reviewers** rule for manual approval. [GitHub environment setup](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
-
-- Add `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, and `CWS_REFRESH_TOKEN` as environment secrets. Enable the Chrome Web Store API in Google Cloud and authorize the OAuth client as the listing's publisher with the `https://www.googleapis.com/auth/chromewebstore` scope. [Chrome Web Store OAuth setup](https://developer.chrome.com/docs/webstore/using-api/)
-- Add `CWS_PUBLISHER_ID` and `CWS_EXTENSION_ID` as environment variables. Find the publisher ID in the Developer Dashboard under **Publisher → Settings** and the extension ID on the item's **Package** tab. [Finding the IDs](https://developer.chrome.com/docs/webstore/using-api/#obtain-your-publisher-id)
-
-Google refresh tokens for external OAuth apps in **Testing** expire after seven days. If a run reports `invalid_grant`, check the token and update `CWS_REFRESH_TOKEN` if it has expired. [Google refresh token expiration](https://developers.google.com/identity/protocols/oauth2#expiration)
-
-After the GitHub Release has its ZIP, select **Run workflow**, enter its tag, and approve the `chrome-web-store` deployment. The workflow checks the ZIP's manifest version, waits for the upload to process, and submits the update to Chrome for review. Chrome publishes the update after it passes review. [Chrome publishing modes](https://developer.chrome.com/docs/webstore/api/reference/rest/v2/publishers.items/publish#PublishType)
-
 ## Blog Posts & Videos
 
 Description of writing the snippets version:
@@ -185,3 +174,14 @@ Regex Data Generation uses the MIT Licensed `randexp.js`
 ## Publishing extension
 
 https://developer.chrome.com/docs/webstore/publish
+
+### Chrome Web Store updates
+
+Use **Publish to Chrome Web Store** in GitHub Actions to submit the ZIP from an existing GitHub Release to the CounterString store listing. Set up the `chrome-web-store` environment once under **Settings → Environments**, then add a **Required reviewers** rule for manual approval. [GitHub environment setup](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+
+- Add `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, and `CWS_REFRESH_TOKEN` as environment secrets. Enable the Chrome Web Store API in Google Cloud and authorize the OAuth client as the listing's publisher with the `https://www.googleapis.com/auth/chromewebstore` scope. [Chrome Web Store OAuth setup](https://developer.chrome.com/docs/webstore/using-api/)
+- Add `CWS_PUBLISHER_ID` and `CWS_EXTENSION_ID` as environment variables. Find the publisher ID in the Developer Dashboard under **Publisher → Settings** and the extension ID on the item's **Package** tab. [Finding the IDs](https://developer.chrome.com/docs/webstore/using-api/#obtain-your-publisher-id)
+
+Google refresh tokens for external OAuth apps in **Testing** expire after seven days. If a run reports `invalid_grant`, check the token and update `CWS_REFRESH_TOKEN` if it has expired. [Google refresh token expiration](https://developers.google.com/identity/protocols/oauth2#expiration)
+
+After the GitHub Release has its ZIP, select **Run workflow**, enter its tag, and approve the `chrome-web-store` deployment. The workflow checks the ZIP's manifest version, waits for the upload to process, and submits the update to Chrome for review. Chrome publishes the update after it passes review. [Chrome publishing modes](https://developer.chrome.com/docs/webstore/api/reference/rest/v2/publishers.items/publish#PublishType)

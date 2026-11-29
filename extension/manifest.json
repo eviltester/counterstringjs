@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CounterString",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": "CounterString and text generation for Exploratory Testing",
   "background": {
     "service_worker": "js/background.js"
@@ -13,7 +13,7 @@
       "32": "icons/icon32x32.png"
     }
   },
-  "permissions": ["contextMenus", "activeTab", "scripting"],
+  "permissions": ["contextMenus", "activeTab", "scripting", "storage"],
   "icons": {
     "16": "icons/icon16x16.png",
     "48": "icons/icon48x48.png",

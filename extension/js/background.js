@@ -1,103 +1,35 @@
-var contextMenus = {};
+importScripts('template-data.js', 'bug-magnet-data.js', 'naughty-string-data.js');
+
+function addContextMenu(id, title, contexts, parentId) {
+    const item = { id, title, contexts };
+    if (parentId) item.parentId = parentId;
+
+    chrome.contextMenus.create(item, () => {
+        if (chrome.runtime.lastError) {
+            console.error(`Error creating ${title} context menu:`, chrome.runtime.lastError.message);
+        }
+    });
+}
 
 function createContextMenu() {
     chrome.contextMenus.removeAll(() => {
-        contextMenus.openFloatingDialog = chrome.contextMenus.create(
-            {
-                id: 'openFloatingDialog',
-                title: 'Open Floating Dialog',
-                contexts: ['page', 'editable']
-            },
-            () => {
-                if (chrome.runtime.lastError) {
-                    console.error('Error creating Open Floating Dialog context menu:', chrome.runtime.lastError.message);
-                }
-            }
-        );
+        const editable = ['editable'];
+        const toolbar = ['action'];
+        const editableAndToolbar = ['editable', 'action'];
 
-        contextMenus.createCounterString = 
-            chrome.contextMenus.create(
-                {
-                    "id": "generateCounterstring",
-                    "title":"Generate Counterstring",
-                    "contexts" : ["editable"]
-                },
-                function (){
-                    if(chrome.runtime.lastError){
-                        console.error("Error creating Counterstring context menu:", chrome.runtime.lastError.message);
-                    }
-                }
-            );
+        addContextMenu('openFloatingDialog', 'Open Floating Dialog', ['page', ...editableAndToolbar]);
+        addContextMenu('generateCounterstring', 'Generate Counterstring', editableAndToolbar);
+        addContextMenu('inspectFieldText', 'Inspect Field Text', editable);
+        addContextMenu('generateRandom', 'Generate Random', editableAndToolbar);
+        addContextMenu('generateRange', 'Generate Range', editableAndToolbar);
+        addContextMenu('repeatTextOrChr', 'Repeat Text / Chr...', editableAndToolbar);
+        addContextMenu('binaryChop', 'Binary Chop', editable);
 
-        contextMenus.inspectFieldText = chrome.contextMenus.create(
-            {
-                id: 'inspectFieldText',
-                title: 'Inspect Field Text',
-                contexts: ['editable']
-            },
-            () => {
-                if (chrome.runtime.lastError) {
-                    console.error('Error creating Inspect Field Text context menu:', chrome.runtime.lastError.message);
-                }
-            }
-        );
-
-        contextMenus.generateRandom =
-            chrome.contextMenus.create(
-                {
-                    "id": "generateRandom",
-                    "title":"Generate Random",
-                    "contexts" : ["editable"]
-                },
-                function (){
-                    if(chrome.runtime.lastError){
-                        console.error("Error creating Generate Random context menu:", chrome.runtime.lastError.message);
-                    }
-                }
-            );
-
-        contextMenus.generateRange =
-            chrome.contextMenus.create(
-                {
-                    "id": "generateRange",
-                    "title":"Generate Range",
-                    "contexts" : ["editable"]
-                },
-                function (){
-                    if(chrome.runtime.lastError){
-                        console.error("Error creating Generate Range context menu:", chrome.runtime.lastError.message);
-                    }
-                }
-            );
-
-
-        contextMenus.repeatTextOrChr = 
-            chrome.contextMenus.create(
-                {
-                    "id": "repeatTextOrChr",
-                    "title":"Repeat Text / Chr...",
-                    "contexts" : ["editable"]
-                },
-                function (){
-                    if(chrome.runtime.lastError){
-                        console.error("Error creating Repeat Text/Chr context menu:", chrome.runtime.lastError.message);
-                    }
-                }
-            );
-
-        contextMenus.binaryChop =
-            chrome.contextMenus.create(
-                {
-                    "id": "binaryChop",
-                    "title":"Binary Chop",
-                    "contexts" : ["editable"]
-                },
-                function (){
-                    if(chrome.runtime.lastError){
-                        console.error("Error creating Binary Chop context menu:", chrome.runtime.lastError.message);
-                    }
-                }
-            );
+        // Chrome limits the toolbar icon to six top-level extension items.
+        const moreTools = 'moreToolbarTools';
+        addContextMenu(moreTools, 'More CounterString Tools', toolbar);
+        addContextMenu('toolbar:inspectFieldText', 'Inspect Field Text', toolbar, moreTools);
+        addContextMenu('toolbar:binaryChop', 'Binary Chop', toolbar, moreTools);
     });
 }
 
@@ -105,6 +37,24 @@ chrome.runtime.onInstalled.addListener(createContextMenu);
 
 chrome.contextMenus.onClicked.addListener(contextMenuHandler);
 chrome.action.onClicked.addListener(tab => openFloatingDialog(tab.id));
+
+const templateLoaders = new Map([
+    ['loadBugMagnetData', loadBugMagnetData], ['loadNaughtyStrings', loadNaughtyStrings]
+]);
+const pendingTemplateLoads = new Map();
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    const type = message?.type;
+    const load = templateLoaders.get(type);
+    if (!load) return;
+
+    const includeExploitPayloads = Boolean(message?.includeExploitPayloads);
+    const key = `${type}:${includeExploitPayloads}`;
+    if (!pendingTemplateLoads.has(key)) {
+        pendingTemplateLoads.set(key, Promise.resolve(load(includeExploitPayloads)).finally(() => pendingTemplateLoads.delete(key)));
+    }
+    pendingTemplateLoads.get(key).then(() => sendResponse({ ok: true }), error => sendResponse({ error: error.message }));
+    return true;
+});
 
 function openFloatingDialog(tabId, frameId = 0) {
     if (tabId === undefined) return;
@@ -114,19 +64,21 @@ function openFloatingDialog(tabId, frameId = 0) {
         files: [
             'js/keyboard-utils.js', 'js/counterstring.js', 'js/external/randexp.min.js',
             'js/sample-regexes.js', 'js/random.js', 'js/range.js', 'js/repeat.js',
-            'js/binaryChop.js', 'js/floating-field.js', 'js/floating-tools.js', 'js/floating-dialog.js'
+            'js/binaryChop.js', 'js/template-data.js', 'js/bug-magnet-data.js', 'js/floating-field.js', 'js/floating-tools.js', 'js/floating-dialog.js'
         ]
     }).catch(error => console.error('Floating Dialog script error:', error));
 }
 
-function contextMenuHandler(info, tab){
+function contextMenuHandler(info, tab) {
+    if (tab?.id === undefined) return;
+    const menuItemId = String(info.menuItemId).replace(/^toolbar:/, '');
 
-    if (info.menuItemId === 'openFloatingDialog') {
+    if (menuItemId === 'openFloatingDialog') {
         openFloatingDialog(tab.id, info.frameId);
         return;
     }
 
-    if (info.menuItemId === 'inspectFieldText') {
+    if (menuItemId === 'inspectFieldText') {
         chrome.scripting.executeScript({
             target: { tabId: tab.id, frameIds: [info.frameId ?? 0] },
             files: ['js/inspect-field-text.js']
@@ -134,7 +86,7 @@ function contextMenuHandler(info, tab){
         return;
     }
 
-    if(info.menuItemId==="generateCounterstring"){
+    if(menuItemId==="generateCounterstring"){
         try{
             chrome.scripting.executeScript({
                 target: { tabId: tab.id },
@@ -145,7 +97,7 @@ function contextMenuHandler(info, tab){
         }
     }
 
-    if(info.menuItemId==="generateRandom"){
+    if(menuItemId==="generateRandom"){
         try{
             chrome.scripting.executeScript({
                 target: { tabId: tab.id },
@@ -156,7 +108,7 @@ function contextMenuHandler(info, tab){
         }
     }
 
-    if(info.menuItemId==="generateRange"){
+    if(menuItemId==="generateRange"){
         try{
             chrome.scripting.executeScript({
                 target: { tabId: tab.id },
@@ -167,7 +119,7 @@ function contextMenuHandler(info, tab){
         }
     }
 
-    if(info.menuItemId==="repeatTextOrChr"){
+    if(menuItemId==="repeatTextOrChr"){
         try{
             chrome.scripting.executeScript({
                 target: { tabId: tab.id },
@@ -178,7 +130,7 @@ function contextMenuHandler(info, tab){
         }
     }
 
-    if(info.menuItemId==="binaryChop"){
+    if(menuItemId==="binaryChop"){
         try{
             chrome.scripting.executeScript({
                 target: { tabId: tab.id },

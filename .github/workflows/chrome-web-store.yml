@@ -1,0 +1,65 @@
+name: Publish to Chrome Web Store
+run-name: Publish ${{ inputs.tag }} to Chrome Web Store
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: GitHub release tag, such as v0.4.4
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chrome-web-store
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: chrome-web-store
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: Download and check the release ZIP
+        id: package
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo 'Enter a version tag such as v0.4.4.' >&2
+            exit 1
+          fi
+          version="${RELEASE_TAG#v}"
+          filename="counterstringjs-${version//./-}.zip"
+          directory="$RUNNER_TEMP/chrome-web-store"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$filename" --dir "$directory"
+          archive="$directory/$filename"
+          unzip -tq "$archive"
+          manifest_version="$(unzip -p "$archive" manifest.json | node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8")).version')"
+          if [[ "$manifest_version" != "$version" ]]; then
+            echo 'The ZIP manifest version does not match the release tag.' >&2
+            exit 1
+          fi
+          printf 'archive=%s\nversion=%s\n' "$archive" "$version" >> "$GITHUB_OUTPUT"
+
+      - name: Submit the update for Chrome Web Store review
+        env:
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+          VERSION: ${{ steps.package.outputs.version }}
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}
+          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+        run: node scripts/publish-chrome-web-store.js "$ARCHIVE" "$VERSION"

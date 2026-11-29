@@ -15,11 +15,22 @@ See the `extension` folder.
 Update the versions in `extension/manifest.json`, `package.json`, and `package-lock.json`, then commit and push the changes. Push a matching version tag to build the extension and attach the ZIP to the GitHub Release.
 
 ```sh
-git tag v0.4.3
-git push origin v0.4.3
+git tag v0.4.4
+git push origin v0.4.4
 ```
 
 For a local build, run `npm ci` and `npm run build`. The ZIP is written to `releases/`.
+
+### Chrome Web Store updates
+
+Use **Publish to Chrome Web Store** in GitHub Actions to submit the ZIP from an existing GitHub Release to the CounterString store listing. Set up the `chrome-web-store` environment once under **Settings → Environments**, then add a **Required reviewers** rule for manual approval. [GitHub environment setup](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+
+- Add `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, and `CWS_REFRESH_TOKEN` as environment secrets. Enable the Chrome Web Store API in Google Cloud and authorize the OAuth client as the listing's publisher with the `https://www.googleapis.com/auth/chromewebstore` scope. [Chrome Web Store OAuth setup](https://developer.chrome.com/docs/webstore/using-api/)
+- Add `CWS_PUBLISHER_ID` and `CWS_EXTENSION_ID` as environment variables. Find the publisher ID in the Developer Dashboard under **Publisher → Settings** and the extension ID on the item's **Package** tab. [Finding the IDs](https://developer.chrome.com/docs/webstore/using-api/#obtain-your-publisher-id)
+
+Google refresh tokens for external OAuth apps in **Testing** expire after seven days. If a run reports `invalid_grant`, check the token and update `CWS_REFRESH_TOKEN` if it has expired. [Google refresh token expiration](https://developers.google.com/identity/protocols/oauth2#expiration)
+
+After the GitHub Release has its ZIP, select **Run workflow**, enter its tag, and approve the `chrome-web-store` deployment. The workflow checks the ZIP's manifest version, waits for the upload to process, and submits the update to Chrome for review. Chrome publishes the update after it passes review. [Chrome publishing modes](https://developer.chrome.com/docs/webstore/api/reference/rest/v2/publishers.items/publish#PublishType)
 
 ## Blog Posts & Videos
 
@@ -96,7 +107,25 @@ This is open source and source can be found at GitHub:
 
 ### Floating dialog
 
-Click the CounterString toolbar icon or choose **Open Floating Dialog** from the page's right-click menu. Click or Tab into a field to select it, and drag the title bar to move the dialog.
+Click the CounterString toolbar icon or choose **Open Floating Dialog** from the page's right-click menu. Click or Tab into a field to select it. Drag the six-dot grip or the title bar to move the dialog, and click the grip to collapse or expand it.
+
+Right-click the CounterString toolbar icon to open the tools directly. **More CounterString Tools** contains **Inspect Field Text** and **Binary Chop**.
+
+#### String templates
+
+Open **Options** in the floating dialog to load either sample library. CounterString saves the imported samples locally.
+
+- **Load Bug Magnet Data** imports form-testing samples. Size samples such as **Text size → Without spaces → 128b** repeat and trim the base text to the requested length. [Bug Magnet project](https://github.com/gojko/bugmagnet) · [Bug Magnet website](https://bugmagnet.org/)
+- **Load Big List of Naughty Strings** imports 212 reviewed BLNS samples and groups them by scanning the value of each sample. The label uses a one-based index within the category, as in `BLNS > Numbers > 1`. Categories with no imported samples are not listed. [Big List of Naughty Strings](https://github.com/minimaxir/big-list-of-naughty-strings)
+- **Include exploit payloads** sits beside the **Load Big List of Naughty Strings** button and is cleared by default. Tick it to also import the attack payloads that the default import filters out. They are grouped as **Script Injection**, **SQL Injection**, **Command Injection**, **Interpolation**, **XXE injection**, **Path traversal**, **Template injection**, **Device name**, and **Terminal escape**, and a sample joins a category because of the text it contains, not its position in the list. Load again with the box cleared to remove them again.
+
+Use the payload samples only on systems you are allowed to test.
+
+Below each library's links, **Options** shows **Not loaded** until you import it, then **Imported** with the date and time of the last import.
+
+Choose **String Template** from the **Tool** menu and open the picker under **Text Sample**. Hover over a branch or use the arrow keys to browse. Selecting a sample shows its path above the editable text box. Use **Generate**, **Type**, or **Copy** with the text as edited.
+
+Once either library is loaded, **Repeat Text / Chr** also offers **String Template** as a content type. Open **String Template Category** to choose a library and sample, then set the repeat count.
 
 ## How to Install as Chrome Extension?
 
@@ -118,6 +147,12 @@ Regex Data Generation uses the MIT Licensed `randexp.js`
 
 ## Versions
 
+- 20261129 - 0.4.4
+   - Added CounterString tools to the toolbar icon's right-click menu.
+   - Added a six-dot grip to drag, collapse, and expand the floating dialog. The close button stays visible in compact layouts.
+   - Added locally saved Bug Magnet and reviewed BLNS sample libraries to **String Template** and **Repeat Text / Chr**.
+   - Added cascading sample menus, editable text labeled with its sample path, and on-demand generation for Bug Magnet size templates.
+   - Grouped BLNS samples by value, numbered them within each category, and kept empty categories visible.
 - 20261127 - 0.4.3
    - Added **Open Floating Dialog** to the right-click menu. Drag it by its title and use the Tool menu to switch between the existing tools.
    - Click or Tab into an editable field to update the target. The dialog shows a short CSS selector and keeps your tool settings while you move between fields.

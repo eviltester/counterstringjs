@@ -1,4 +1,4 @@
-/* exported createFloatingElement, createFloatingSelect, labelFloatingControl, floatingNumber, readFloatingNumber, createFloatingTools */
+/* exported createFloatingElement, createFloatingSelect, labelFloatingControl, floatingNumber, readFloatingNumber, createFloatingTools, createFloatingTextTemplate */
 function createFloatingElement(tag, properties = {}, ...children) {
     const element = Object.assign(document.createElement(tag), properties);
     element.append(...children);
@@ -90,8 +90,18 @@ function createFloatingTools(initialLength) {
     const text = createFloatingElement('textarea', { name: 'Text', rows: 3 });
     const chr = floatingNumber('Character code', 65, 0, 65535);
     const repeatRegex = createFloatingRegexSettings();
-    const contentSettings = { text: labelFloatingControl(text), chr: labelFloatingControl(chr), regex: repeatRegex.controls };
+    const templateOption = new Option('String Template', 'stringTemplate');
+    const templatePicker = createFloatingTextTemplate([], {
+        menuId: 'repeat-string-template-menu',
+        label: 'String Template Category',
+        showSourceCategory: true
+    });
+    const contentSettings = {
+        text: labelFloatingControl(text), chr: labelFloatingControl(chr), regex: repeatRegex.controls,
+        stringTemplate: templatePicker.controls
+    };
     function showRepeatContent() {
+        templatePicker.closeMenus();
         for (const [mode, controls] of Object.entries(contentSettings)) {
             controls.hidden = mode !== content.value;
         }
@@ -102,9 +112,22 @@ function createFloatingTools(initialLength) {
         label: 'Repeat Text / Chr',
         controls: createFloatingElement('div', { className: 'settings' }, labelFloatingControl(content),
             ...Object.values(contentSettings), labelFloatingControl(repeats)),
+        templatePicker,
+        setTemplateSamples(sources) {
+            templatePicker.setSources(sources);
+            if (sources.length && !templateOption.parentNode) content.add(templateOption);
+            if (!sources.length && templateOption.parentNode) {
+                const wasSelected = content.value === templateOption.value;
+                templateOption.remove();
+                if (wasSelected) showRepeatContent();
+            }
+        },
         getText() {
             const config = { contentMode: content.value, repeatCount: readFloatingNumber(repeats) };
-            if (content.value === 'text') {
+            if (content.value === 'stringTemplate') {
+                config.contentMode = 'text';
+                config.text = templatePicker.getText();
+            } else if (content.value === 'text') {
                 if (text.value === '') throw new Error('Enter text to repeat.');
                 config.text = text.value;
             } else if (content.value === 'chr') {
@@ -132,4 +155,203 @@ function createFloatingTools(initialLength) {
     const inspection = createFloatingElement('p', { className: 'inspection' });
     const inspect = { label: 'Inspect Field Text', controls: inspection, inspection };
     return { counterstring, random, range, repeat, binaryChop, inspect };
+}
+
+function createFloatingTextTemplate(sources, {
+    menuId = 'floating-sample-menu', label = 'Text Sample', showSourceCategory = false
+} = {}) {
+    const source = createFloatingElement('button', { type: 'button', className: 'sample-trigger' });
+    source.setAttribute('aria-haspopup', 'menu');
+    source.setAttribute('aria-controls', menuId);
+    source.setAttribute('aria-expanded', 'false');
+    const menuLayer = createFloatingElement('div', { className: 'sample-menu-layer' });
+    const editor = createFloatingElement('textarea', { name: 'Text To Enter', rows: 5 });
+    const editorTitle = createFloatingElement('span', { className: 'template-path', textContent: editor.name });
+    const editorLabel = createFloatingElement('label', {}, editorTitle, editor);
+    const sampleError = createFloatingElement('p', { className: 'status' });
+    sampleError.setAttribute('role', 'status');
+    const menus = [];
+    let sampleSelected = false;
+
+    function arrayLabel(value, index) {
+        if (isBugMagnetTemplate(value)) return `Template ${index + 1}`;
+        if (typeof value !== 'string') return `Group ${index + 1}`;
+        const preview = value.replace(/\r/g, '\\r').replace(/\n/g, '\\n').replace(/\t/g, '\\t').trim();
+        if (!preview) return value === '' ? 'Empty string' : `Whitespace (${value.length} characters)`;
+        return preview.length > 64 ? `${preview.slice(0, 64)}…` : preview;
+    }
+
+    function closeMenus(depth = 0) {
+        while (menus.length > depth) {
+            const { menu, anchor } = menus.pop();
+            anchor.setAttribute('aria-expanded', 'false');
+            menu.remove();
+        }
+    }
+
+    function selectSample(value, path) {
+        closeMenus();
+        try {
+            editor.value = getBugMagnetSampleText(value);
+            editorTitle.textContent = path.join(' > ');
+            sampleSelected = true;
+            sampleError.textContent = '';
+            editor.focus();
+        } catch (error) {
+            sampleError.textContent = error.message;
+            source.focus();
+        }
+    }
+
+    function showMenu(branch, anchor, depth, focusItem, path, currentSource) {
+        if (menus[depth]?.anchor === anchor) {
+            if (focusItem) menus[depth].first.focus();
+            return;
+        }
+        closeMenus(depth);
+
+        const margin = 8;
+        const width = Math.min(232, window.innerWidth - margin * 2);
+        const bounds = anchor.getBoundingClientRect();
+        const parent = menus[depth - 1]?.menu.getBoundingClientRect();
+        const left = Math.max(margin, Math.min(bounds.left, window.innerWidth - width - margin));
+        const opensLeft = menus[0]?.opensLeft ?? (left > window.innerWidth - (left + width));
+        const nextLeft = parent && (opensLeft ? parent.left - width + 1 : parent.right - 1);
+        const flyout = parent && nextLeft >= margin && nextLeft + width <= window.innerWidth - margin;
+        const inPlace = parent && !flyout;
+        if (inPlace && !focusItem) return;
+
+        const menu = createFloatingElement('div', { className: 'sample-menu' });
+        if (depth === 0) menu.id = menuId;
+        menu.setAttribute('role', 'menu');
+        menu.setAttribute('aria-label', depth === 0 ? label : anchor.textContent);
+        menu.style.width = `${width}px`;
+        menu.style.left = `${flyout ? nextLeft : inPlace ? parent.left : left}px`;
+
+        function makeItem(label, activate) {
+            const item = createFloatingElement('button', { type: 'button', tabIndex: -1, textContent: label });
+            item.setAttribute('role', 'menuitem');
+            item.setAttribute('aria-label', label);
+            item.addEventListener('click', activate);
+            return item;
+        }
+
+        function goBack() {
+            closeMenus(depth);
+            anchor.focus();
+        }
+
+        if (inPlace) menu.append(makeItem('Back', goBack));
+        const isSample = value => typeof value === 'string' || isBugMagnetTemplate(value);
+        const branchEntries = currentSource ? Object.entries(branch).map(([key, value], index) => {
+            const inArray = Array.isArray(branch);
+            const label = inArray ? arrayLabel(value, index) : key;
+            const segment = inArray && currentSource.numberedSamples ? String(index + 1) : label;
+            return { label, value, itemPath: [...path, segment], entrySource: currentSource };
+        }) : sources.map(entrySource => ({
+            label: entrySource.name, value: entrySource.samples, itemPath: [entrySource.pathLabel], entrySource
+        }));
+        const entries = branchEntries.filter(({ value }) => isSample(value) || Object.keys(value).length > 0);
+        const items = entries.map(({ label, value, itemPath, entrySource }) => {
+            const isLeaf = isSample(value);
+            const item = makeItem(label, () => {
+                if (isLeaf) selectSample(value, itemPath);
+                else showMenu(value, item, depth + 1, true, itemPath, entrySource);
+            });
+            if (!isLeaf) {
+                item.setAttribute('aria-haspopup', 'menu');
+                item.setAttribute('aria-expanded', 'false');
+            }
+            item.addEventListener('pointerenter', event => {
+                if (event.pointerType !== 'mouse') return;
+                if (isLeaf) closeMenus(depth + 1);
+                else showMenu(value, item, depth + 1, false, itemPath, entrySource);
+            });
+            return item;
+        });
+        if (!items.length && !inPlace) {
+            const placeholder = makeItem('No samples', () => {});
+            placeholder.setAttribute('aria-disabled', 'true');
+            items.push(placeholder);
+        }
+        menu.append(...items);
+        menuLayer.append(menu);
+        menus.push({ menu, anchor, opensLeft, first: items[0] });
+        anchor.setAttribute('aria-expanded', 'true');
+
+        const height = menu.offsetHeight;
+        const below = inPlace ? parent.top : parent ? bounds.top : bounds.bottom + 4;
+        const above = bounds.top - height - 4;
+        const top = !parent && below + height > window.innerHeight - margin && above >= margin ? above : below;
+        menu.style.top = `${Math.max(margin, Math.min(top, window.innerHeight - height - margin))}px`;
+        if (focusItem) items[0].focus();
+
+        menu.addEventListener('keydown', event => {
+            const rows = Array.from(menu.children);
+            const focused = rows.indexOf(event.target);
+            switch (event.key) {
+                case 'ArrowDown': rows[(focused + 1) % rows.length].focus(); break;
+                case 'ArrowUp': rows[(focused + rows.length - 1) % rows.length].focus(); break;
+                case 'Home': rows[0].focus(); break;
+                case 'End': rows.at(-1).focus(); break;
+                case 'ArrowRight':
+                    if (event.target.hasAttribute('aria-haspopup')) event.target.click();
+                    break;
+                case 'ArrowLeft':
+                case 'Escape': goBack(); break;
+                case 'Tab':
+                    closeMenus();
+                    (event.shiftKey ? source : editor).focus();
+                    break;
+                default: return;
+            }
+            event.preventDefault();
+        });
+    }
+
+    function openSamples() {
+        if (!sources.length) return;
+        if (!showSourceCategory && sources.length === 1) {
+            const [onlySource] = sources;
+            showMenu(onlySource.samples, source, 0, true, [onlySource.pathLabel], onlySource);
+        } else {
+            showMenu(null, source, 0, true);
+        }
+    }
+
+    function setSources(availableSources) {
+        closeMenus();
+        sources = availableSources;
+        const buttonLabel = !showSourceCategory && sources.length === 1 ? sources[0].triggerLabel : 'Browse templates';
+        source.textContent = buttonLabel;
+        source.setAttribute('aria-label', buttonLabel);
+        sampleError.textContent = '';
+    }
+
+    setSources(sources);
+    source.addEventListener('click', () => {
+        if (menus.length) closeMenus();
+        else openSamples();
+    });
+    source.addEventListener('keydown', event => {
+        if (event.key !== 'ArrowDown') return;
+        event.preventDefault();
+        openSamples();
+    });
+    editor.addEventListener('input', () => { sampleError.textContent = ''; });
+
+    return {
+        label: 'String Template',
+        controls: createFloatingElement('div', { className: 'settings', hidden: true },
+            createFloatingElement('div', { className: 'sample-source' },
+                createFloatingElement('span', { textContent: label }), source), editorLabel, sampleError),
+        source,
+        menuLayer,
+        closeMenus,
+        setSources,
+        getText() {
+            if (!sampleSelected && editor.value === '') throw new Error('Choose a sample or enter text.');
+            return editor.value;
+        }
+    };
 }
